@@ -17,19 +17,20 @@ typedef struct Task{
     struct Scheduler *scheduler; // each task must know what scheduler it belongs to
     int counter;
     int sleep_until_tick;
+    int time_slice; // How much work a task is allowed to do before switch
 } Task;
 typedef struct Scheduler{
     Task tasks[MAX_TASKS];
     int task_count;
     int current_task_index;
-    int tick;
+    int tick; 
 } Scheduler;
 void scheduler_init(Scheduler *Scheduler){
     Scheduler->task_count = 0;
     Scheduler->current_task_index = -1;
-    Scheduler->tick = 0;   
+    Scheduler->tick = 0; 
 }
-void scheduler_add_task(Scheduler *scheduler,TaskFunction func,const char *name){
+void scheduler_add_task(Scheduler *scheduler,TaskFunction func,const char *name,int time_slice){
     if(scheduler->task_count >= MAX_TASKS){
         printf("Max task limit reached!\n");
         return;
@@ -42,6 +43,7 @@ void scheduler_add_task(Scheduler *scheduler,TaskFunction func,const char *name)
     task->sleep_until_tick = 0;
     task->state = TASK_READY;
     task->scheduler = scheduler; // this task belongs to scheduler
+    task->time_slice = time_slice;
 
     scheduler->task_count++;
 
@@ -105,7 +107,14 @@ void scheduler_run(Scheduler *scheduler)
         printf("\n[Tick %d] running Task %d (%s)\n",scheduler->tick,
         task->id,task->name);
 
-        task->function(task);
+        for(int slice=0; slice < task->time_slice;slice++){
+            if (task->state != TASK_RUNNING)
+            {
+                break;
+            }
+             task->function(task);
+            
+        }
 
         if(task->state == TASK_RUNNING){
             task->state = TASK_READY;
@@ -133,13 +142,38 @@ void task_sleepy_counter(Task *task){
     }
 }
 
+void task_yield(Task *task){
+    task->state = TASK_READY;
+}
+void task_yielding_counter(Task *task){
+    printf("Task %d (%s) counter = %d\n", task->id, task->name, task->counter);
+    task->counter++;
 
+    if(task->counter >= 5){
+        task->state = TASK_FINSIHED;
+        printf("Task %d finished \n",task->id);
+        return;
+
+    }
+    printf("task %d yielding...\n",task->id);
+    task_yield(task);
+    return;
+}
+void task_heavy(Task *task){
+    printf("Task %d (%s) working step %d\n",task->id,task->name,task->counter);
+    task->counter++;
+    if(task->counter >= 10){
+        task->state = TASK_FINSIHED;
+        printf("Task %d finished heavy work\n ",task->id);
+    }
+}
 int main(){
     Scheduler scheduler;
     scheduler_init(&scheduler);
-    scheduler_add_task(&scheduler,task_counter,"Counter_Task_1");
-    scheduler_add_task(&scheduler,task_sleepy_counter,"Sleepy_counter");
-
+    scheduler_add_task(&scheduler,task_counter,"Counter_Task_1",1);
+    scheduler_add_task(&scheduler,task_sleepy_counter,"Sleepy_counter",1);
+    scheduler_add_task(&scheduler,task_yielding_counter,"YieldTask",1);
+    scheduler_add_task(&scheduler,task_heavy,"HeavyTask",3);
     
 
     printf("Scheduler initialized with %d task\n",scheduler.task_count);
